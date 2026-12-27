@@ -1,0 +1,16 @@
+{
+  "name": "ci-guard",
+  "version": "0.1.0",
+  "description": "Zero-dependency CLI to audit GitHub Actions workflows for coding-agent CI bill blowups and bot secret leaks, with SARIF v2.1.0 output.",
+  "type": "module",
+  "bin": {
+    "ci-guard": "./bin/ci-guard.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
