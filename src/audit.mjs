@@ -29,18 +29,6 @@ export const RULES = {
     severity: 'warn',
     shortDescription: 'Missing paths-ignore for docs/markdown on push/pull_request triggers.',
   },
-  CIG006: {
-    id: 'CIG006',
-    name: 'BroadWriteAllPermissions',
-    severity: 'error',
-    shortDescription: 'permissions: write-all grants broad write access across all scopes; use least-privilege permissions.',
-  },
-  CIG007: {
-    id: 'CIG007',
-    name: 'UnpinnedThirdPartyAction',
-    severity: 'warn',
-    shortDescription: 'Third-party GitHub Action referenced by branch/tag (not commit SHA); supply chain tamper risk.',
-  },
 };
 
 export function auditWorkflowFile(filePath, content) {
@@ -90,8 +78,37 @@ export function auditWorkflowFile(filePath, content) {
     });
   }
 
-  // CIG004: Missing timeout-minutes
-  if (!hasTimeoutMinutes) {
+  // CIG004: Missing timeout-minutes per job under jobs:
+  const jobsIdx = lines.findIndex((l) => /^jobs\s*:\s*(#.*)?$/.test(l));
+  if (jobsIdx !== -1) {
+    let jobIndent = null;
+    const jobs = [];
+    for (let i = jobsIdx + 1; i < lines.length; i++) {
+      const l = lines[i];
+      if (!l.trim() || /^\s*#/.test(l)) continue;
+      const indent = l.match(/^(\s*)/)[1].length;
+      if (indent === 0) break;
+      if (jobIndent === null) jobIndent = indent;
+      if (indent === jobIndent && /^\s*[A-Za-z0-9_-]+\s*:/.test(l)) {
+        const name = l.trim().split(':')[0];
+        jobs.push({ name, line: i + 1, hasTimeout: false });
+      } else if (jobs.length > 0 && indent > jobIndent && indent <= jobIndent + 4) {
+        if (/^\s*timeout-minutes\s*:/.test(l)) {
+          jobs[jobs.length - 1].hasTimeout = true;
+        }
+      }
+    }
+    for (const job of jobs) {
+      if (!job.hasTimeout) {
+        findings.push({
+          ruleId: 'CIG004',
+          severity: 'warn',
+          line: job.line,
+          message: `Job "${job.name}" is missing timeout-minutes; a hung step defaults to 360 minutes.`,
+        });
+      }
+    }
+  } else if (!hasTimeoutMinutes) {
     findings.push({
       ruleId: 'CIG004',
       severity: 'warn',
@@ -108,41 +125,6 @@ export function auditWorkflowFile(filePath, content) {
       line: 1,
       message: 'Missing paths or paths-ignore filter; docs/markdown edits trigger full CI runs.',
     });
-  }
-
-  // CIG006: Broad permissions: write-all
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\s*permissions\s*:\s*write-all\b/i.test(line)) {
-      findings.push({
-        ruleId: 'CIG006',
-        severity: 'error',
-        line: i + 1,
-        message: 'permissions: write-all detected; grants excessive permissions across repository scopes. Specify explicit minimal permissions.',
-      });
-    }
-  }
-
-  // CIG007: Unpinned third-party actions
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const match = line.match(/^\s*-\s*uses\s*:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@([^\s#]+)/);
-    if (match) {
-      const actionName = match[1];
-      const ref = match[2];
-      // Exclude first-party 'actions/' and docker:// actions
-      if (!actionName.startsWith('actions/') && !actionName.startsWith('docker://')) {
-        // If not a 40-char full git sha
-        if (!/^[0-9a-f]{40}$/i.test(ref)) {
-          findings.push({
-            ruleId: 'CIG007',
-            severity: 'warn',
-            line: i + 1,
-            message: `Third-party action '${actionName}@${ref}' is not pinned to a full commit SHA; pin to SHA for supply chain integrity.`,
-          });
-        }
-      }
-    }
   }
 
   const errors = findings.filter((f) => f.severity === 'error').length;
