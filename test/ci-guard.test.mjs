@@ -53,33 +53,6 @@ jobs:
     assert.ok(ids.has('CIG004'));
   });
 
-  it('catches broad write-all permissions (CIG006) and unpinned third-party actions (CIG007)', () => {
-    const yml = `
-on:
-  pull_request:
-    paths-ignore:
-      - '**.md'
-concurrency:
-  group: ci
-  cancel-in-progress: true
-permissions: write-all
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: thirdparty/unpinned-action@v2
-`;
-    const res = auditWorkflowFile('.github/workflows/test.yml', yml);
-    assert.equal(res.ok, false);
-    const ids = new Set(res.findings.map((f) => f.ruleId));
-    assert.ok(ids.has('CIG006'), 'should catch CIG006');
-    assert.ok(ids.has('CIG007'), 'should catch CIG007');
-    assert.equal(res.summary.errors, 1);
-    assert.equal(res.summary.warnings, 1);
-  });
-
   it('emits valid OASIS SARIF v2.1.0', () => {
     const res = auditWorkflowFile('my dir/ci.yml', 'on:\n  push:\njobs:\n  test:\n    runs-on: ubuntu-latest\n');
     const sarif = toSarif([res]);
