@@ -67,8 +67,9 @@ jobs:
   it('CLI runs end-to-end with --format json', async () => {
     const tmp = path.join(os.tmpdir(), `ci-guard-test-${process.pid}.yml`);
     fs.writeFileSync(tmp, 'on:\n  push:\njobs:\n  t:\n    runs-on: ubuntu-latest\n', 'utf8');
+    const cliPath = new URL('../bin/ci-guard.mjs', import.meta.url).pathname;
     const { stdout } = await execFileAsync(process.execPath, [
-      '/workspace/ci-guard/bin/ci-guard.mjs',
+      cliPath,
       tmp,
       '--format',
       'json',
